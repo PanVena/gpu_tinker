@@ -125,7 +125,7 @@ def missing_deps(gpus):
         deps.append(("kscreen", "kscreen-doctor", _("увімкнення й вимкнення моніторів")))
     if not shutil.which("lspci"):
         deps.append(("pciutils", "lspci", _("назви відеокарт")))
-    if any(g["vendor"] == "NVIDIA" for g in gpus) and not shutil.which("nvidia-smi"):
+    if any(g["driver"] == "nvidia" for g in gpus) and not shutil.which("nvidia-smi"):
         deps.append(("nvidia", "nvidia-smi", _("метрики й процеси NVIDIA (пропрієтарний драйвер)")))
     if any(g["vendor"] == "Intel" for g in gpus) and not shutil.which("intel_gpu_top"):
         deps.append(("intel-gpu-tools", "intel_gpu_top", _("метрики Intel")))

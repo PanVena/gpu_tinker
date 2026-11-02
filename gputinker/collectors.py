@@ -187,11 +187,17 @@ def parse_kscreen_text(out):
     return res
 
 
+def nvidia_driver_loaded():
+    """Чи завантажено пропрієтарний драйвер NVIDIA. Без нього (nouveau, драйвер не
+    зібрано під поточне ядро) nvidia-smi лише завершується з кодом 9."""
+    return os.path.exists("/proc/driver/nvidia/version") and bool(shutil.which("nvidia-smi"))
+
+
 def nvidia_apps():
     """{pci: {pid: (назва, VRAM_МБ)}} — усі процеси NVIDIA з VRAM:
     обчислювальні (C/C+G) та графічні OpenGL/EGL-контексти (G)."""
     res = {}
-    if not shutil.which("nvidia-smi"):
+    if not nvidia_driver_loaded():
         return res
     idx_to_pci = nvidia_pci_map()
     row_re = re.compile(r"^\|\s*(\d+)\s+N/A\s+N/A\s+(\d+)\s+(?:C\+G|C|G)\s+(.+?)\s+([0-9]+)MiB\s*\|$")
@@ -398,7 +404,7 @@ def scan():
                                     and g["fan_pwm_max"] is not None
                                     and g["fan_pwm_max"] > 0)
             g["fan_manual"] = g["fan_pwm_mode"] == 1
-        elif vendor == "NVIDIA" and shutil.which("nvidia-smi"):
+        elif driver == "nvidia" and nvidia_driver_loaded():
             if nv is None:
                 nv = nvidia_stats()
             st = nv.get(pci, {})

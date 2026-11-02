@@ -19,9 +19,9 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog,
 
 from . import collectors
 from .collectors import (engine_utilization, fan_temp_limits, intel_metrics,
-                         intel_sample, intel_top_cmd, nvidia_index, nvidia_pci_map,
-                         nvidia_process_utilization, parse_intel_json, read, scan,
-                         to_int, vram_processes)
+                         intel_sample, intel_top_cmd, nvidia_driver_loaded, nvidia_index,
+                         nvidia_pci_map, nvidia_process_utilization, parse_intel_json, read,
+                         scan, to_int, vram_processes)
 from .i18n import LANGUAGES, _, detect_language, language, set_language
 from .system import (ENV_FILE, FAN_AUTO_SCRIPT, FAN_MANUAL_SCRIPT, configured_ai_pci,
                      configured_order, fan_guard_pidfile, has_managed_env,
@@ -861,7 +861,7 @@ class App(QWidget):
         return self.root_procs is not None and time.monotonic() - self.root_ts < self.ROOT_TTL
 
     def idle_nvidia_pcis(self):
-        return {g["pci"] for g in self.data if g["vendor"] == "NVIDIA" and g.get("util") == 0}
+        return {g["pci"] for g in self.data if g["driver"] == "nvidia" and g.get("util") == 0}
 
     @staticmethod
     def _set_util_cell(item, utilization):
@@ -923,7 +923,7 @@ class App(QWidget):
             diff = g["used"] - sum(mb for _, _, mb in procs.get(g["pci"], []))
             if diff <= 8:
                 continue
-            if not root_on and g["vendor"] != "NVIDIA":
+            if not root_on and g["driver"] != "nvidia":
                 note = _("інші процеси (видно лише з правами root)")
             else:
                 note = _("без процесу (ядро, драйвер)")
@@ -986,8 +986,8 @@ class App(QWidget):
             QGuiApplication.clipboard().setText(str(pid))
 
     def start_nvidia_pmon(self):
-        if (not any(g["vendor"] == "NVIDIA" for g in self.data)
-                or not shutil.which("nvidia-smi")
+        if (not any(g["driver"] == "nvidia" for g in self.data)
+                or not nvidia_driver_loaded()
                 or self.nvidia_pmon.state() != QProcess.ProcessState.NotRunning):
             return
         self.nvidia_pmon.start("nvidia-smi", ["pmon", "-c", "1", "-s", "u"])
@@ -998,7 +998,9 @@ class App(QWidget):
                 "utf-8", errors="replace")
             self.nvidia_proc_util = nvidia_process_utilization(output, nvidia_pci_map())
         else:
-            error = bytes(self.nvidia_pmon.readAllStandardError()).decode(
+            # nvidia-smi пише пояснення помилки в stdout, а не в stderr
+            error = (bytes(self.nvidia_pmon.readAllStandardError())
+                     + bytes(self.nvidia_pmon.readAllStandardOutput())).decode(
                 "utf-8", errors="replace").strip()
             self.nvidia_proc_util = {}
             if not self._nvidia_pmon_warned:
@@ -1008,7 +1010,7 @@ class App(QWidget):
                                   a0=message),
                                 "warn")
                 self._nvidia_pmon_warned = True
-        nvidia_pcis = {g["pci"] for g in self.data if g["vendor"] == "NVIDIA"}
+        nvidia_pcis = {g["pci"] for g in self.data if g["driver"] == "nvidia"}
         self.process_util = {key: value for key, value in self.process_util.items()
                              if key[0] not in nvidia_pcis}
         self.process_util.update(self.nvidia_proc_util)
