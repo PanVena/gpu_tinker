@@ -1,10 +1,42 @@
 # gpu_tinker
 
-Графічна програма для KDE Plasma на Wayland: показує відеокарти, використання відеопам’яті, процеси й монітори та допомагає звільнити обрану карту для обчислень.
+**English** · [Українська](README.uk.md)
 
+A GUI app for KDE Plasma on Wayland: it shows your graphics cards, video memory usage, processes and monitors, and helps free a chosen card for compute.
 
-Потрібні Python 3 і PySide6 (`requirements.txt`). Системні утиліти: `kscreen`, `pciutils`; для NVIDIA/Intel — `nvidia-smi`/`intel_gpu_top`. `amdgpu_top` необов’язковий: використовується лише для точнішої назви AMD-карти. Відсутні утиліти можна встановити під час запуску через пакетний менеджер.
+Features:
+
+- load, video memory, temperature and power draw for each card, with a sparkline of the last 3 min;
+- turning off the monitors of the chosen card and moving the desktop (KWin) to another card after the next login;
+- processes in video memory with search and per-card filtering, ending processes (including force-killing);
+- AMD: manual fan control with protection — automatic mode returns by itself if the card overheats (the sensor's critical temperature minus 15 °C) or the app exits;
+- NVIDIA: power limit (lasts until reboot);
+- Intel: metrics via `intel_gpu_top`;
+- a system tray icon with a short summary.
+
+Requires Python 3 and PySide6 (`requirements.txt`). System tools: `kscreen`, `pciutils`; for NVIDIA/Intel — `nvidia-smi`/`intel_gpu_top`. `amdgpu_top` is optional: it is only used for a more precise AMD card name. Missing tools can be installed at startup through the package manager.
 
 ```bash
 python3 gpu_tinker.py
 ```
+
+The interface is available in English and Ukrainian. By default it follows the system language (`LANG`): Ukrainian for `uk_*`, English for everything else. You can change it with the drop-down in the bottom-right corner of the window (the app restarts and remembers the choice) or with `--lang en` / `--lang uk`.
+
+Actions that need root run through `pkexec` (the KDE system dialog). The app only runs root-owned system files as root — for example, `/usr/bin/python3`, not a pyenv `python3` in your home directory.
+
+## Layout
+
+- `gpu_tinker.py` — entry point;
+- `gputinker/collectors.py` — data collection (standard library only; the root scan runs it too);
+- `gputinker/system.py` — monitors, KWin settings, root commands, fan protection;
+- `gputinker/widgets.py` — theme and shared widgets;
+- `gputinker/i18n.py` — interface translation: strings in the code are Ukrainian, English ones live in the `EN` dictionary;
+- `gputinker/app.py` — main window.
+
+## Tests
+
+```bash
+python3 -m unittest -v
+```
+
+`tests/test_i18n.py` checks that every string in `_()`/`N_()` has an English translation with the same placeholders and that the dictionary has no stale entries.
