@@ -420,4 +420,34 @@ EN = {
         'GPU Tinker keeps running',
     'Програма згорнута в системний лоток. Вийти можна з його меню; там само вимикається згортання під час закриття.':
         'The app was minimized to the system tray. You can quit from its menu, where you can also turn off minimizing on close.',
+    'Відкликати права root':
+        'Revoke root rights',
+    'Завершити сеанс прав адміністратора. Далі кожна дія з правами root знову питатиме пароль.':
+        'End the administrator session. After that, every root action will ask for the password again.',
+    'Надати права root':
+        'Grant root rights',
+    'Один раз надати права адміністратора до закриття програми: повний список процесів оновлюватиметься автоматично, а дії з правами root не питатимуть пароль щоразу.':
+        'Grant administrator rights once until the app closes: the full process list updates automatically, and root actions stop asking for the password every time.',
+    'Помічник root відхилив цю команду.':
+        'The root helper rejected this command.',
+    'Права root відкликано.':
+        'Root rights revoked.',
+    'Права root надано до закриття програми.':
+        'Root rights granted until the app closes.',
+    'Сеанс прав root завершився несподівано.':
+        'The root session ended unexpectedly.',
+    'GPU Tinker — права адміністратора':
+        'GPU Tinker — administrator rights',
+    'Запам’ятати вибір і більше не питати':
+        'Remember my choice and don’t ask again',
+    'Надати':
+        'Grant',
+    'Надати GPU Tinker права адміністратора на цей сеанс? Пароль знадобиться один раз, а не для кожної дії окремо. З ними програма:':
+        'Grant GPU Tinker administrator rights for this session? You enter the password once instead of for every action. With them, the app:',
+    'Не зараз':
+        'Not now',
+    'Права діють, доки програма відкрита, і лише для цих дій. Надати їх пізніше можна кнопкою «Надати права root» унизу вікна.':
+        'The rights last while the app is open and cover only these actions. You can grant them later with the “Grant root rights” button at the bottom of the window.',
+    '• показує процеси всіх користувачів у відеопам’яті й оновлює їх автоматично;\n• завершує чужі процеси, керує вентилятором і лімітом потужності без повторного пароля.':
+        '• shows all users’ processes in video memory and updates them automatically;\n• ends other users’ processes and controls the fan and power limit without asking for the password again.',
 }

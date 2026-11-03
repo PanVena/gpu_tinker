@@ -22,12 +22,14 @@ from .collectors import (engine_utilization, fan_temp_limits, intel_metrics,
                          intel_sample, intel_top_cmd, nvidia_driver_loaded, nvidia_index,
                          nvidia_pci_map, nvidia_process_utilization, parse_intel_json, read,
                          scan, to_int, vram_processes)
+from .privileged import RootSession
 from .i18n import LANGUAGES, _, detect_language, language, set_language
 from .system import (ENV_FILE, FAN_AUTO_SCRIPT, FAN_MANUAL_SCRIPT, configured_ai_pci,
                      configured_order, fan_guard_pidfile, has_managed_env,
                      kwin_draw_pci, logout, missing_deps, set_output, system_python,
                      system_sh, trusted_executable, write_env)
-from .widgets import (RT_STATES, SORT_ROLE, THEME, DepsDialog, ProcItem, Sparkline,
+from .widgets import (RT_STATES, SORT_ROLE, THEME, DepsDialog, ProcItem, RootAskDialog,
+                      Sparkline,
                       build_qss, build_theme, fmt_mb, icon, install_packages,
                       install_qt_translations, label, last_error, repolish, root_button)
 
@@ -102,6 +104,10 @@ class App(QWidget):
         self.intel_procs = {}          # асинхронні процеси intel_gpu_top за картами
         self._intel_hinted = False     # підказку про CAP_PERFMON показуємо один раз
         self.root_proc = None          # поточна дія з правами root (pkexec)
+        self.root = RootSession(self)  # права root на весь сеанс (один пароль)
+        self.root.started.connect(self.on_root_started)
+        self.root.stopped.connect(self.on_root_stopped)
+        self._root_scan_busy = False
         self._quitting = False
 
         root = QVBoxLayout(self)
@@ -124,6 +130,10 @@ class App(QWidget):
         self.lang_combo.setCurrentIndex(self.lang_combo.findData(language()))
         self.lang_combo.setToolTip(_("Мова інтерфейсу. Після вибору програма перезапуститься."))
         self.lang_combo.currentIndexChanged.connect(self.on_language)
+        self.btn_root_session = QPushButton()
+        self.btn_root_session.clicked.connect(self.toggle_root_session)
+        self._update_root_button()
+        bottom.addWidget(self.btn_root_session)
         bottom.addWidget(self.lang_combo)
         root.addLayout(bottom)
 
@@ -151,6 +161,7 @@ class App(QWidget):
         self.tick()                    # перший збір синхронно, щоб вікно не було порожнім
         self.proc_scanner.start()
         self.tick_intel()
+        QTimer.singleShot(0, self.ask_root)  # після показу вікна
 
     # ---- побудова панелей
     def _build_free_panel(self):
@@ -270,7 +281,7 @@ class App(QWidget):
         lay.addLayout(row)
 
         self.btn_kill.clicked.connect(self.kill_selected)
-        self.btn_root.clicked.connect(self.do_root_scan)
+        self.btn_root.clicked.connect(lambda: self.do_root_scan())
         self.filter_card.currentIndexChanged.connect(self.apply_proc_filter)
         self.filter_text.textChanged.connect(self.apply_proc_filter)
         return box
@@ -325,6 +336,7 @@ class App(QWidget):
         # не вважатиме програму завершеною.
         if self.tray is not None:
             self.tray.hide()
+        self.root.stop()
         os.execv(sys.executable, [sys.executable] + sys.argv)
 
     # ---- лоток і закриття
@@ -343,6 +355,7 @@ class App(QWidget):
     def quit_app(self):
         self._quitting = True
         self._save_settings()
+        self.root.stop()
         QApplication.quit()
 
     def closeEvent(self, event):
@@ -360,6 +373,7 @@ class App(QWidget):
                 self.settings.setValue("tray_hint_shown", True)
             return
         event.accept()
+        self.root.stop()
         QApplication.quit()
 
     def update_tray(self):
@@ -785,12 +799,89 @@ class App(QWidget):
             lines.append(accent(text))
         self.mode_label.setText("<br>".join(lines))
 
+    # ---- сеанс прав root
+    def ask_root(self):
+        """Під час запуску: спитати про права root або застосувати збережений вибір."""
+        if not self.settings.value("root_ask", True, type=bool):
+            if self.settings.value("root_auto", False, type=bool):
+                self.start_root_session()
+            return
+        dlg = RootAskDialog(self)
+        grant = dlg.exec() == QDialog.DialogCode.Accepted
+        if dlg.remember():
+            self.settings.setValue("root_ask", False)
+            self.settings.setValue("root_auto", grant)
+        if grant:
+            self.start_root_session()
+
+    def toggle_root_session(self):
+        if self.root.active:
+            self.root.stop()
+        else:
+            self.start_root_session()
+
+    def start_root_session(self):
+        if self.root.proc is not None:
+            return
+        err = self.root.start()
+        if err == "no-pkexec":
+            self.set_status(_("Не знайдено pkexec (пакет polkit)."), "err")
+        elif err == "no-python":
+            self.set_status(_("Не знайдено системний python3, якому можна довірити запуск із "
+                              "правами root."), "err")
+        else:
+            self.set_status(_("Очікуємо підтвердження в діалозі KDE…"))
+        self._update_root_button()
+
+    def on_root_started(self):
+        self.set_status(_("Права root надано до закриття програми."), "ok")
+        self._update_root_button()
+        self.refresh_procs()
+
+    def on_root_stopped(self, reason):
+        self.root_procs = None
+        self._root_scan_busy = False
+        if reason == "cancelled":
+            self.set_status(_("Дію скасовано: права адміністратора не надано."), "warn")
+        elif reason:
+            self.set_status(_("Сеанс прав root завершився несподівано."), "warn")
+        elif not self._quitting:
+            self.set_status(_("Права root відкликано."), "ok")
+        self._update_root_button()
+        self.refresh_procs()
+
+    def _update_root_button(self):
+        b = self.btn_root_session
+        if self.root.active:
+            b.setText(_("Відкликати права root"))
+            b.setIcon(icon("security-low", "object-unlocked"))
+            b.setToolTip(_("Завершити сеанс прав адміністратора. Далі кожна дія з правами "
+                           "root знову питатиме пароль."))
+        else:
+            b.setText(_("Надати права root"))
+            b.setIcon(icon("security-high", "dialog-password"))
+            b.setToolTip(_("Один раз надати права адміністратора до закриття програми: повний "
+                           "список процесів оновлюватиметься автоматично, а дії з правами root "
+                           "не питатимуть пароль щоразу."))
+        b.setEnabled(not self.root.starting)
+        if hasattr(self, "btn_root"):
+            self.btn_root.setVisible(not self.root.active)
+
     # ---- дії з правами root (неблокувальні)
     def run_root(self, args, on_done, wait_text=_("Очікуємо підтвердження в діалозі KDE…")):
         """Запустити команду через pkexec, не блокуючи інтерфейс.
 
         args[0] має бути перевіреним шляхом (trusted_executable). on_done отримує
-        об’єкт із returncode/stdout/stderr; при скасуванні діалогу не викликається."""
+        об’єкт із returncode/stdout/stderr; при скасуванні діалогу не викликається.
+        Якщо права root надано на сеанс, команда йде через помічника без діалогу."""
+        if self.root.active and args and args[0]:
+            def via_helper(r):
+                if r.denied:
+                    self.set_status(_("Помічник root відхилив цю команду."), "err")
+                    return
+                on_done(r)
+            self.root.request(args, via_helper)
+            return
         pkexec = trusted_executable("pkexec")
         if not pkexec:
             self.set_status(_("Не знайдено pkexec (пакет polkit)."), "err")
@@ -829,7 +920,7 @@ class App(QWidget):
         proc.start(pkexec, args)
 
     # ---- процеси
-    def do_root_scan(self):
+    def do_root_scan(self, quiet=False):
         py = system_python()
         if not py:
             self.set_status(_("Не знайдено системний python3, якому можна довірити запуск із "
@@ -838,6 +929,7 @@ class App(QWidget):
         script = os.path.abspath(collectors.__file__)
 
         def done(r):
+            self._root_scan_busy = False
             if r.returncode != 0:
                 self.set_status(_("Сканування з правами root не виконано ({a0}).",
                                   a0=last_error(r, True)), "warn")
@@ -849,12 +941,15 @@ class App(QWidget):
                                 "warn")
                 return
             self.root_procs, self.root_ts = data, time.monotonic()
+            if quiet:
+                return
             self.set_status(_("Отримано повний список процесів; він актуальний {a0} хв.",
                               a0=self.ROOT_TTL // 60), "ok")
             self.proc_scanner.start()
 
         # -I: ізольований режим — без змінних PYTHON*, користувацьких site-packages
         # і каталогу скрипта в sys.path.
+        self._root_scan_busy = quiet
         self.run_root([py, "-I", script, "--procs-json"], done)
 
     def root_fresh(self):
@@ -878,6 +973,8 @@ class App(QWidget):
             self.set_status(_("Помилка читання процесів: {a0}", a0=result), "err")
             return
         procs, engine_times, now = result
+        if self.root.active and not self._root_scan_busy:
+            self.do_root_scan(quiet=True)  # результат потрапить у наступне оновлення
         root_on = self.root_fresh()
         if root_on:
             procs = self.root_procs

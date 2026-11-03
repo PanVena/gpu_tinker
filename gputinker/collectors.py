@@ -4,11 +4,13 @@
 (`python3 -I collectors.py --procs-json`), тож він не повинен імпортувати PySide6
 чи інші модулі пакета.
 """
+import fcntl
 import glob
 import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 
@@ -346,6 +348,47 @@ def hwmon_value(dev, names, scale):
     return None
 
 
+# struct drm_nouveau_getparam { u64 param; u64 value; }; DRM_IOWR(DRM_COMMAND_BASE + 0x00, …)
+NOUVEAU_GETPARAM_IOCTL = 0xC0106440
+NOUVEAU_GETPARAM_FB_SIZE = 8
+NOUVEAU_GETPARAM_VRAM_USED = 19  # ядро 6.8+
+
+
+def _nouveau_getparam(fd, param):
+    buf = bytearray(struct.pack("QQ", param, 0))
+    fcntl.ioctl(fd, NOUVEAU_GETPARAM_IOCTL, buf)
+    return struct.unpack("QQ", buf)[1]
+
+
+def nouveau_vram(dev):
+    """(зайнято, усього) VRAM у МіБ для nouveau через ioctl на render-вузлі.
+
+    nouveau не має mem_info_* у sysfs і не пише drm-memory-vram у fdinfo, але
+    NOUVEAU_GETPARAM доступний без root. Приспану карту не чіпаємо — відкриття
+    вузла її розбудило б. Якщо ядро не знає VRAM_USED, повертає (None, усього)."""
+    if read(f"{dev}/power/runtime_status") == "suspended":
+        return None, None
+    nodes = sorted(glob.glob(f"{dev}/drm/renderD*"))
+    if not nodes:
+        return None, None
+    try:
+        fd = os.open(f"/dev/dri/{os.path.basename(nodes[0])}", os.O_RDWR | os.O_CLOEXEC)
+    except OSError:
+        return None, None
+    try:
+        try:
+            total = _nouveau_getparam(fd, NOUVEAU_GETPARAM_FB_SIZE) // 2**20
+        except OSError:
+            return None, None
+        try:
+            used = _nouveau_getparam(fd, NOUVEAU_GETPARAM_VRAM_USED) // 2**20
+        except OSError:
+            used = None
+        return used, total
+    finally:
+        os.close(fd)
+
+
 def edid_monitor_name(connector):
     try:
         with open(f"{connector}/edid", "rb") as f:
@@ -404,6 +447,11 @@ def scan():
                                     and g["fan_pwm_max"] is not None
                                     and g["fan_pwm_max"] > 0)
             g["fan_manual"] = g["fan_pwm_mode"] == 1
+        elif driver == "nouveau":
+            g["used"], g["total"] = nouveau_vram(dev)
+            # навантаження nouveau не публікує ні в sysfs, ні у fdinfo — лишається None
+            g["temp"] = hwmon_value(dev, ["temp1_input"], 1000)
+            g["power"] = hwmon_value(dev, ["power1_input"], 1e6)
         elif driver == "nvidia" and nvidia_driver_loaded():
             if nv is None:
                 nv = nvidia_stats()

@@ -175,6 +175,40 @@ class DepsDialog(QDialog):
         return [p for p, c in self.checks.items() if c.isChecked()]
 
 
+class RootAskDialog(QDialog):
+    """Запит на права root для всього сеансу (показується під час запуску)."""
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setWindowTitle(_("GPU Tinker — права адміністратора"))
+        self.setMinimumWidth(480)
+        root = QVBoxLayout(self)
+        root.setSpacing(10)
+        root.addWidget(label(
+            _("Надати GPU Tinker права адміністратора на цей сеанс? Пароль знадобиться один "
+              "раз, а не для кожної дії окремо. З ними програма:"), wrap=True))
+        root.addWidget(label(
+            _("• показує процеси всіх користувачів у відеопам’яті й оновлює їх автоматично;\n"
+              "• завершує чужі процеси, керує вентилятором і лімітом потужності без повторного "
+              "пароля."), wrap=True))
+        root.addWidget(label(
+            _("Права діють, доки програма відкрита, і лише для цих дій. Надати їх пізніше можна "
+              "кнопкою «Надати права root» унизу вікна."), "desc", wrap=True))
+        self.chk_remember = QCheckBox(_("Запам’ятати вибір і більше не питати"))
+        root.addWidget(self.chk_remember)
+        buttons = QDialogButtonBox()
+        grant = buttons.addButton(_("Надати"), QDialogButtonBox.ButtonRole.AcceptRole)
+        grant.setIcon(icon("security-high", "dialog-password"))
+        grant.setDefault(True)
+        buttons.addButton(_("Не зараз"), QDialogButtonBox.ButtonRole.RejectRole)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        root.addWidget(buttons)
+
+    def remember(self):
+        return self.chk_remember.isChecked()
+
+
 def install_packages(pkgs):
     """Встановити пакети через пакетний менеджер (root — діалог KDE). True/False."""
     pm = pm_path = None

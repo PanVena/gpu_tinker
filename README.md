@@ -24,11 +24,14 @@ The interface is available in English and Ukrainian. By default it follows the s
 
 Actions that need root run through `pkexec` (the KDE system dialog). The app only runs root-owned system files as root — for example, `/usr/bin/python3`, not a pyenv `python3` in your home directory.
 
+On first launch the app asks whether to grant root rights for the whole session: you enter the password once, the full process list updates automatically, and root actions stop asking for the password each time. The choice can be remembered; grant or revoke the rights later with the button at the bottom of the window. The root helper (`gputinker/root_helper.py`) runs only GPU Tinker's own commands with checked arguments and exits together with the app.
+
 ## Layout
 
 - `gpu_tinker.py` — entry point;
 - `gputinker/collectors.py` — data collection (standard library only; the root scan runs it too);
 - `gputinker/system.py` — monitors, KWin settings, root commands, fan protection;
+- `gputinker/privileged.py`, `gputinker/root_helper.py` — root session (one password) and the helper with a command allowlist;
 - `gputinker/widgets.py` — theme and shared widgets;
 - `gputinker/i18n.py` — interface translation: strings in the code are Ukrainian, English ones live in the `EN` dictionary;
 - `gputinker/app.py` — main window.
