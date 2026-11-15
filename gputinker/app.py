@@ -30,7 +30,7 @@ from .system import (ENV_FILE, FAN_AUTO_SCRIPT, FAN_MANUAL_SCRIPT, configured_ai
                      system_sh, trusted_executable, write_env)
 from .widgets import (RT_STATES, SORT_ROLE, THEME, DepsDialog, ProcItem, RootAskDialog,
                       Sparkline,
-                      build_qss, build_theme, fmt_mb, icon, install_packages,
+                      apply_kde_accent, build_qss, build_theme, fmt_mb, icon, install_packages,
                       install_qt_translations, label, last_error, repolish, root_button)
 
 REFRESH_MS = 2000
@@ -1565,6 +1565,7 @@ def main():
     settings = QSettings("gpu-tinker", "gpu-tinker")
     set_language(detect_language(lang or settings.value("language")))
     install_qt_translations(app, language())
+    app.setPalette(apply_kde_accent(app.palette()))
     THEME.update(build_theme(app.palette()))
     app.setStyleSheet(build_qss(THEME))
     deps = missing_deps(scan())

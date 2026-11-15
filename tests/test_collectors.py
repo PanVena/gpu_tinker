@@ -5,9 +5,45 @@ import subprocess
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
+from PySide6.QtGui import QColor, QPalette
 from gputinker import collectors as c
 from gputinker import system
+from gputinker import widgets
+
+
+class KDEAccent(unittest.TestCase):
+    def test_reads_configured_accent(self):
+        with tempfile.TemporaryDirectory() as config:
+            with open(os.path.join(config, "kdeglobals"), "w", encoding="utf-8") as f:
+                f.write("[General]\nAccentColor=233, 61, 88\n")
+            with patch.dict(os.environ, {"XDG_CURRENT_DESKTOP": "KDE", "XDG_CONFIG_HOME": config}):
+                self.assertEqual(widgets.kde_accent_color(), "#e93d58")
+
+    def test_ignores_kde_config_outside_kde(self):
+        with patch.dict(os.environ, {"XDG_CURRENT_DESKTOP": "GNOME"}):
+            self.assertIsNone(widgets.kde_accent_color())
+
+    def test_applies_accent_to_palette(self):
+        with tempfile.TemporaryDirectory() as config:
+            with open(os.path.join(config, "kdeglobals"), "w", encoding="utf-8") as f:
+                f.write("[General]\nAccentColor=233, 61, 88\n")
+            with patch.dict(os.environ, {"XDG_CURRENT_DESKTOP": "KDE", "XDG_CONFIG_HOME": config}):
+                palette = widgets.apply_kde_accent(QPalette())
+                for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive,
+                              QPalette.ColorGroup.Disabled):
+                    self.assertEqual(palette.color(group, QPalette.ColorRole.Highlight).name(), "#e93d58")
+
+    def test_accent_styles_interactive_controls(self):
+        palette = QPalette()
+        palette.setColor(QPalette.ColorRole.Highlight, QColor("#e93d58"))
+        theme = widgets.build_theme(palette)
+        stylesheet = widgets.build_qss(theme)
+        for selector in ("QCheckBox::indicator:checked", "QTreeWidget::item:selected",
+                         "QSlider::handle:horizontal", "QPushButton:focus"):
+            self.assertIn(selector, stylesheet)
+        self.assertIn("#e93d58", stylesheet)
 
 
 class NormPci(unittest.TestCase):

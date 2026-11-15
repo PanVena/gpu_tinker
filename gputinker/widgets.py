@@ -1,5 +1,7 @@
 
 """Спільні елементи інтерфейсу: тема, допоміжні віджети, діалог залежностей."""
+import configparser
+import os
 import subprocess
 from collections import deque
 
@@ -17,6 +19,29 @@ RT_STATES = {"active": N_("активна"), "suspended": N_("у режимі с
              "suspending": N_("переходить у сон"), "resuming": N_("виходить зі сну")}
 SORT_ROLE = Qt.ItemDataRole.UserRole + 1
 THEME = {}
+
+
+def kde_accent_color():
+    """Accent color chosen in KDE System Settings, or None if unavailable."""
+    if "KDE" not in os.environ.get("XDG_CURRENT_DESKTOP", "").split(":"):
+        return None
+    config_home = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    settings = configparser.ConfigParser(interpolation=None)
+    try:
+        settings.read(os.path.join(config_home, "kdeglobals"), encoding="utf-8")
+        components = [int(value.strip()) for value in settings.get("General", "AccentColor").split(",")]
+    except (configparser.Error, OSError, ValueError):
+        return None
+    if len(components) != 3 or any(not 0 <= value <= 255 for value in components):
+        return None
+    return "#{:02x}{:02x}{:02x}".format(*components)
+
+
+def apply_kde_accent(palette):
+    accent = kde_accent_color()
+    if accent:
+        palette.setColor(QPalette.ColorGroup.All, QPalette.ColorRole.Highlight, QColor(accent))
+    return palette
 
 
 def build_theme(pal):
@@ -55,6 +80,7 @@ def build_qss(t):
     }}
     QGroupBox#card[selected="true"] {{ border: 2px solid {t['highlight']}; }}
     QGroupBox#card[selected="true"]::title {{ color: {t['highlight']}; }}
+    QWidget {{ selection-background-color: {t['highlight']}; selection-color: {t['hl_text']}; }}
     QLabel#desc {{ color: {t['muted']}; }}
     QLabel#section {{ font-weight: bold; padding-top: 4px; }}
     QLabel#badge {{
@@ -69,6 +95,23 @@ def build_qss(t):
         padding: 6px 8px;
     }}
     QTreeWidget {{ alternate-background-color: {t['panel_bg']}; }}
+    QTreeWidget::item:selected {{
+        background: {t['highlight']};
+        color: {t['hl_text']};
+    }}
+    QCheckBox::indicator:checked, QRadioButton::indicator:checked {{
+        background-color: {t['highlight']};
+        border-color: {t['highlight']};
+    }}
+    QSlider::sub-page:horizontal {{ background: {t['highlight']}; }}
+    QSlider::handle:horizontal {{
+        background: {t['highlight']};
+        border: 1px solid {t['highlight']};
+    }}
+    QPushButton:default {{ border: 1px solid {t['highlight']}; }}
+    QPushButton:focus, QComboBox:focus, QLineEdit:focus {{
+        border: 1px solid {t['highlight']};
+    }}
     QProgressBar {{
         border: 1px solid {t['border']};
         border-radius: 5px;
@@ -194,8 +237,6 @@ class RootAskDialog(QDialog):
         root.addWidget(label(
             _("Права діють, доки програма відкрита, і лише для цих дій. Надати їх пізніше можна "
               "кнопкою «Надати права root» унизу вікна."), "desc", wrap=True))
-        self.chk_remember = QCheckBox(_("Запам’ятати вибір і більше не питати"))
-        root.addWidget(self.chk_remember)
         buttons = QDialogButtonBox()
         grant = buttons.addButton(_("Надати"), QDialogButtonBox.ButtonRole.AcceptRole)
         grant.setIcon(icon("security-high", "dialog-password"))
@@ -204,9 +245,6 @@ class RootAskDialog(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         root.addWidget(buttons)
-
-    def remember(self):
-        return self.chk_remember.isChecked()
 
 
 def install_packages(pkgs):
