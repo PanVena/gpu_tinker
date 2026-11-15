@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog,
                                QGridLayout, QGroupBox, QHBoxLayout, QHeaderView,
                                QLabel, QLineEdit, QMenu, QMessageBox, QProgressBar,
                                QPushButton, QSlider, QStyle, QSystemTrayIcon,
-                               QTreeWidget, QVBoxLayout, QWidget)
+                               QToolButton, QTreeWidget, QVBoxLayout, QWidget)
 
 from . import collectors
 from .collectors import (engine_utilization, fan_temp_limits, intel_metrics,
@@ -88,6 +88,12 @@ class App(QWidget):
         self.setWindowIcon(icon("video-display", "computer"))
         self.setMinimumWidth(900)
         self.settings = QSettings("gpu-tinker", "gpu-tinker")
+        self.act_root_prompt = QAction(_("Запитувати права root під час запуску"), self)
+        self.act_root_prompt.setCheckable(True)
+        self.act_root_prompt.setChecked(self.settings.value(
+            "root_prompt", self.settings.value("root_ask", True, type=bool), type=bool))
+        self.act_root_prompt.toggled.connect(
+            lambda on: self.settings.setValue("root_prompt", on))
         self.data, self.widgets = [], {}
         self.sig = None
         self.ai_pci = self.settings.value("ai_pci") or None
@@ -134,6 +140,16 @@ class App(QWidget):
         self.btn_root_session.clicked.connect(self.toggle_root_session)
         self._update_root_button()
         bottom.addWidget(self.btn_root_session)
+        settings_menu = QMenu(self)
+        settings_menu.addAction(self.act_root_prompt)
+        self.btn_settings = QToolButton()
+        self.btn_settings.setText(_("Налаштування"))
+        self.btn_settings.setIcon(icon("configure", "settings-configure"))
+        self.btn_settings.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.btn_settings.setToolTip(_("Налаштування програми"))
+        self.btn_settings.setMenu(settings_menu)
+        self.btn_settings.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        bottom.addWidget(self.btn_settings)
         bottom.addWidget(self.lang_combo)
         root.addLayout(bottom)
 
@@ -801,16 +817,12 @@ class App(QWidget):
 
     # ---- сеанс прав root
     def ask_root(self):
-        """Під час запуску: спитати про права root або застосувати збережений вибір."""
-        if not self.settings.value("root_ask", True, type=bool):
-            if self.settings.value("root_auto", False, type=bool):
-                self.start_root_session()
+        """Спитати під час запуску, якщо це ввімкнено в меню налаштувань."""
+        if not self.settings.value(
+                "root_prompt", self.settings.value("root_ask", True, type=bool), type=bool):
             return
         dlg = RootAskDialog(self)
         grant = dlg.exec() == QDialog.DialogCode.Accepted
-        if dlg.remember():
-            self.settings.setValue("root_ask", False)
-            self.settings.setValue("root_auto", grant)
         if grant:
             self.start_root_session()
 

@@ -436,10 +436,14 @@ EN = {
         'Root rights granted until the app closes.',
     'Сеанс прав root завершився несподівано.':
         'The root session ended unexpectedly.',
+    'Налаштування':
+        'Settings',
+    'Налаштування програми':
+        'Application settings',
     'GPU Tinker — права адміністратора':
         'GPU Tinker — administrator rights',
-    'Запам’ятати вибір і більше не питати':
-        'Remember my choice and don’t ask again',
+    'Запитувати права root під час запуску':
+        'Ask for root rights at startup',
     'Надати':
         'Grant',
     'Надати GPU Tinker права адміністратора на цей сеанс? Пароль знадобиться один раз, а не для кожної дії окремо. З ними програма:':
