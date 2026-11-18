@@ -20,7 +20,7 @@ Requires Python 3 and PySide6 (`requirements.txt`). System tools: `kscreen`, `pc
 python3 gpu_tinker.py
 ```
 
-The interface is available in English and Ukrainian. By default it follows the system language (`LANG`): Ukrainian for `uk_*`, English for everything else. You can change it with the drop-down in the bottom-right corner of the window (the app restarts and remembers the choice) or with `--lang en` / `--lang uk`.
+The interface is available in English and Ukrainian. By default it follows the system language (`LANG`): Ukrainian for `uk_*`, English for everything else. You can change it from the **Settings** menu (the app restarts and remembers the choice) or with `--lang en` / `--lang uk`. The same menu controls the startup root prompt and whether closing the window sends the app to the system tray.
 
 Actions that need root run through `pkexec` (the KDE system dialog). The app only runs root-owned system files as root — for example, `/usr/bin/python3`, not a pyenv `python3` in your home directory.
 

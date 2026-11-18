@@ -10,12 +10,12 @@ from html import escape
 from types import SimpleNamespace
 
 from PySide6.QtCore import QObject, QProcess, QSettings, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QBrush, QColor, QGuiApplication
+from PySide6.QtGui import QAction, QActionGroup, QBrush, QColor, QGuiApplication
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog,
                                QGridLayout, QGroupBox, QHBoxLayout, QHeaderView,
                                QLabel, QLineEdit, QMenu, QMessageBox, QProgressBar,
                                QPushButton, QSlider, QStyle, QSystemTrayIcon,
-                               QToolButton, QTreeWidget, QVBoxLayout, QWidget)
+                               QScrollArea, QToolButton, QTreeWidget, QVBoxLayout, QWidget)
 
 from . import collectors
 from .collectors import (engine_utilization, fan_temp_limits, intel_metrics,
@@ -86,7 +86,7 @@ class App(QWidget):
         super().__init__()
         self.setWindowTitle("GPU Tinker")
         self.setWindowIcon(icon("video-display", "computer"))
-        self.setMinimumWidth(900)
+        self.setMinimumSize(600, 400)
         self.settings = QSettings("gpu-tinker", "gpu-tinker")
         self.act_root_prompt = QAction(_("Запитувати права root під час запуску"), self)
         self.act_root_prompt.setCheckable(True)
@@ -94,6 +94,11 @@ class App(QWidget):
             "root_prompt", self.settings.value("root_ask", True, type=bool), type=bool))
         self.act_root_prompt.toggled.connect(
             lambda on: self.settings.setValue("root_prompt", on))
+        self.act_tray_close = QAction(_("Згортати в лоток під час закриття"), self)
+        self.act_tray_close.setCheckable(True)
+        self.act_tray_close.setChecked(self.settings.value("close_to_tray", True, type=bool))
+        self.act_tray_close.toggled.connect(
+            lambda on: self.settings.setValue("close_to_tray", on))
         self.data, self.widgets = [], {}
         self.sig = None
         self.ai_pci = self.settings.value("ai_pci") or None
@@ -117,31 +122,47 @@ class App(QWidget):
         self._quitting = False
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(10, 10, 10, 10)
-        root.setSpacing(10)
-        root.addWidget(self._build_free_panel())
+        root.setContentsMargins(8, 8, 8, 8)
+        root.setSpacing(6)
+        # Keep the controls reachable when the monitor is shorter than the full dashboard.
+        self.content = QWidget()
+        content_layout = QVBoxLayout(self.content)
+        content_layout.setContentsMargins(2, 2, 2, 2)
+        content_layout.setSpacing(8)
+        content_layout.addWidget(self._build_free_panel())
         self.container = QHBoxLayout()
         self.container.setSpacing(10)
-        root.addLayout(self.container)
-        root.addWidget(self._build_procs_panel(), 1)
+        content_layout.addLayout(self.container)
+        content_layout.addWidget(self._build_procs_panel(), 1)
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        self.scroll.setWidget(self.content)
+        root.addWidget(self.scroll, 1)
         # Мітки головної компоновки — без перенесення рядків: висоту таких міток Qt не
         # враховує в мінімальному розмірі вікна, і картки стискалися б до накладання.
         self.status = label(obj="status")
         self.status.setMinimumWidth(1)
         bottom = QHBoxLayout()
         bottom.addWidget(self.status, 1)
-        self.lang_combo = QComboBox()
-        for code, name in LANGUAGES.items():
-            self.lang_combo.addItem(name, code)
-        self.lang_combo.setCurrentIndex(self.lang_combo.findData(language()))
-        self.lang_combo.setToolTip(_("Мова інтерфейсу. Після вибору програма перезапуститься."))
-        self.lang_combo.currentIndexChanged.connect(self.on_language)
         self.btn_root_session = QPushButton()
         self.btn_root_session.clicked.connect(self.toggle_root_session)
         self._update_root_button()
         bottom.addWidget(self.btn_root_session)
         settings_menu = QMenu(self)
         settings_menu.addAction(self.act_root_prompt)
+        settings_menu.addAction(self.act_tray_close)
+        language_menu = settings_menu.addMenu(_("Мова інтерфейсу"))
+        language_group = QActionGroup(self)
+        language_group.setExclusive(True)
+        for code, name in LANGUAGES.items():
+            action = QAction(name, self)
+            action.setCheckable(True)
+            action.setChecked(code == language())
+            action.setData(code)
+            language_group.addAction(action)
+            language_menu.addAction(action)
+        language_group.triggered.connect(lambda action: self.on_language(action.data()))
         self.btn_settings = QToolButton()
         self.btn_settings.setText(_("Налаштування"))
         self.btn_settings.setIcon(icon("configure", "settings-configure"))
@@ -150,7 +171,6 @@ class App(QWidget):
         self.btn_settings.setMenu(settings_menu)
         self.btn_settings.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         bottom.addWidget(self.btn_settings)
-        bottom.addWidget(self.lang_combo)
         root.addLayout(bottom)
 
         self.nvidia_pmon = QProcess(self)
@@ -305,6 +325,7 @@ class App(QWidget):
     def _build_tray(self):
         self.tray = None
         if not QSystemTrayIcon.isSystemTrayAvailable():
+            self.act_tray_close.setEnabled(False)
             return
         ic = self.windowIcon()
         if ic.isNull():
@@ -312,11 +333,6 @@ class App(QWidget):
         self.tray = QSystemTrayIcon(ic, self)
         menu = QMenu(self)
         menu.addAction(_("Показати вікно"), self.show_window)
-        self.act_tray_close = QAction(_("Згортати в лоток під час закриття"), self)
-        self.act_tray_close.setCheckable(True)
-        self.act_tray_close.setChecked(self.settings.value("close_to_tray", True, type=bool))
-        self.act_tray_close.toggled.connect(
-            lambda on: self.settings.setValue("close_to_tray", on))
         menu.addAction(self.act_tray_close)
         menu.addSeparator()
         menu.addAction(icon("application-exit"), _("Вийти"), self.quit_app)
@@ -328,7 +344,19 @@ class App(QWidget):
     def _restore_settings(self):
         geometry = self.settings.value("geometry")
         if geometry is None or not self.restoreGeometry(geometry):
-            self.resize(1200, 900)
+            screen = QGuiApplication.primaryScreen()
+            available = screen.availableGeometry() if screen else None
+            self.resize(min(1100, available.width() - 32) if available else 1100,
+                        min(760, available.height() - 48) if available else 760)
+        screen = QGuiApplication.primaryScreen()
+        if screen:
+            available = screen.availableGeometry()
+            # Saved geometry may belong to a larger monitor that is no longer connected.
+            width = min(self.width(), max(600, available.width() - 16))
+            height = min(self.height(), max(400, available.height() - 32))
+            self.resize(width, height)
+            if not available.intersects(self.frameGeometry()):
+                self.move(available.topLeft())
         col = self.settings.value("sort_column", 3, type=int)
         order = self.settings.value("sort_order", int(Qt.SortOrder.DescendingOrder.value),
                                     type=int)
@@ -341,8 +369,7 @@ class App(QWidget):
         if self.ai_pci:
             self.settings.setValue("ai_pci", self.ai_pci)
 
-    def on_language(self, idx):
-        lang = self.lang_combo.itemData(idx)
+    def on_language(self, lang):
         if lang == language():
             return
         self.settings.setValue("language", lang)
