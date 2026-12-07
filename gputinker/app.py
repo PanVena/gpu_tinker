@@ -30,7 +30,8 @@ from .system import (ENV_FILE, FAN_AUTO_SCRIPT, FAN_MANUAL_SCRIPT, configured_ai
                      system_sh, trusted_executable, write_env)
 from .widgets import (RT_STATES, SORT_ROLE, THEME, DepsDialog, ProcItem, RootAskDialog,
                       Sparkline,
-                      apply_kde_accent, build_qss, build_theme, fmt_mb, icon, install_packages,
+                      app_icon, apply_kde_accent, build_qss, build_theme, fmt_mb,
+                      icon, install_packages,
                       install_qt_translations, label, last_error, repolish, root_button)
 
 REFRESH_MS = 2000
@@ -85,7 +86,7 @@ class App(QWidget):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("GPU Tinker")
-        self.setWindowIcon(icon("video-display", "computer"))
+        self.setWindowIcon(app_icon())
         self.setMinimumSize(600, 400)
         self.settings = QSettings("gpu-tinker", "gpu-tinker")
         self.act_root_prompt = QAction(_("Запитувати права root під час запуску"), self)
@@ -1598,6 +1599,7 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName("GPU Tinker")
     app.setDesktopFileName("gpu-tinker")
+    app.setWindowIcon(app_icon())
     lang = None
     if "--lang" in sys.argv[1:-1]:
         lang = sys.argv[sys.argv.index("--lang") + 1]

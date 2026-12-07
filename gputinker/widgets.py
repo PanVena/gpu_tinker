@@ -4,6 +4,7 @@ import configparser
 import os
 import subprocess
 from collections import deque
+from pathlib import Path
 
 from PySide6.QtCore import QLibraryInfo, QLocale, QPointF, Qt, QTranslator
 from PySide6.QtGui import QColor, QGuiApplication, QIcon, QPainter, QPalette, QPen
@@ -19,6 +20,7 @@ RT_STATES = {"active": N_("активна"), "suspended": N_("у режимі с
              "suspending": N_("переходить у сон"), "resuming": N_("виходить зі сну")}
 SORT_ROLE = Qt.ItemDataRole.UserRole + 1
 THEME = {}
+APP_ICON_PATH = Path(__file__).resolve().parent.parent / "assets" / "gpu-tinker-icon.png"
 
 
 def kde_accent_color():
@@ -130,6 +132,14 @@ def icon(*names):
         if not ic.isNull():
             return ic
     return QIcon()
+
+
+def app_icon():
+    """Повертає іконку GPU Tinker із каталогу проєкту."""
+    ic = QIcon(str(APP_ICON_PATH))
+    if not ic.isNull():
+        return ic
+    return icon("video-display", "computer")
 
 
 def label(text="", obj=None, wrap=False):
